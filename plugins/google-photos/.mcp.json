@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "google-photos": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/scripts/start-mcp.mjs"],
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}

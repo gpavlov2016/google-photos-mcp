@@ -30,8 +30,8 @@ This server implements the **Google Photos Picker API**, providing full library 
 
 CORS middleware has been removed for security (prevents drive-by attacks on localhost).
 
-- ✅ **STDIO mode** (Claude Desktop): Works normally
-- ✅ **Streamable HTTP** (Cursor, server-to-server): Works normally
+- ✅ **STDIO launcher** (Claude Desktop, Codex, Cursor Command): Works normally
+- ✅ **Streamable HTTP** (Cursor URL, server-to-server): Works normally
 - ❌ **Browser AJAX**: Not supported (by design)
 
 ## Features
@@ -116,13 +116,18 @@ PORT=3000
 NODE_ENV=development
 ```
 
-### 4. Build & run
+### 4. Build, authenticate, and (for ChatGPT Desktop) install the plugin
 
 ```bash
-npm run build    # Compile TypeScript
-npm start        # HTTP mode (for auth & Cursor)
-npm run stdio    # STDIO mode (for Claude Desktop)
-npm run dev      # Dev mode with live reload
+npm run build            # Compile TypeScript (+ postbuild prepare-local)
+npm start                # HTTP mode — complete /auth once, then stop
+npm run plugin:install-local  # ChatGPT Desktop: checkout pointer + ~/.codex enablement
+npm run launcher         # Singleton launcher (ensure daemon + STDIO bridge)
+npm run launcher:ensure  # Start shared daemon only if not already running
+npm run launcher:status  # Human-readable daemon/auth diagnostics
+npm run launcher:stop    # Stop the shared daemon
+npm run stdio            # Direct STDIO mode (no shared daemon)
+npm run dev              # Dev mode with live reload
 ```
 
 ### 5. Authenticate
@@ -131,8 +136,9 @@ npm run dev      # Dev mode with live reload
 2. Visit `http://localhost:3000/auth` in your browser
 3. Complete the Google OAuth flow
 4. Tokens are saved automatically to the local SQLite database (`tokens.db` via Keyv)
+5. For ChatGPT Desktop Chat/Work/Codex: run `npm run plugin:install-local`, restart Desktop, install **Google Photos** from marketplace **Google Photos MCP (local)**, then open a **new** thread
 
-> **Note**: Authentication must be completed in HTTP mode first. After that, switch to STDIO mode for Claude Desktop.
+> **Note**: Authentication must be completed in HTTP mode first (or via the `start_auth` tool after the launcher is connected). After tokens exist, use the singleton launcher (or Desktop plugin) for day-to-day MCP clients.
 
 ### Dynamic port
 
@@ -143,7 +149,123 @@ PORT=3001 npm start
 
 ## Client configuration
 
-### Claude Desktop (STDIO)
+### ChatGPT Desktop (Chat + Work + Codex) — first-time install
+
+Use this path on a **new machine**. One npm command prepares the checkout and enables the plugin globally (projectless Work needs `~/.codex/config.toml`, not only the repo copy).
+
+```bash
+npm install
+cp .env.example .env   # then set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REDIRECT_URI
+npm run build
+npm start              # open http://localhost:3000/auth once, then stop the server (Ctrl+C)
+npm run plugin:install-local
+```
+
+`plugin:install-local` builds if needed, writes `checkout-root.local`, refreshes any plugin cache, and upserts into `~/.codex/config.toml`:
+
+- marketplace `google-photos-mcp-local` → this checkout
+- plugin `google-photos@google-photos-mcp-local` enabled
+- MCP server `google_photos_mcp` → `dist/launcher.js` (Codex / CLI fallback)
+
+Then finish in the Desktop UI:
+
+1. Fully restart ChatGPT Desktop
+2. Plugins → marketplace **Google Photos MCP (local)** → Install **Google Photos**
+3. Start a **new** Chat, Work, or Codex thread and use `@Google Photos`
+
+Do not commit `checkout-root.local` (gitignored, machine-specific).
+
+If tools still fail after a checkout move: `npm run plugin:install-local` again, reinstall the plugin once, restart Desktop, new thread.
+
+Packed ZIP (optional): `npm run plugin:pack` → `dist-plugin/google-photos-desktop-plugin.zip`
+
+Full details: [plugins/google-photos/README.md](plugins/google-photos/README.md).
+
+| Surface | How to connect |
+| --- | --- |
+| ChatGPT Desktop Chat / Work | **Plugin** (required; use `plugin:install-local`) |
+| ChatGPT Desktop Codex | Plugin **or** `config.toml` STDIO launcher |
+| Cursor / Claude Desktop / Codex CLI | STDIO → `dist/launcher.js` (below) |
+
+### Singleton launcher (recommended for non-plugin agents)
+
+Point MCP clients at `dist/launcher.js`. It starts one shared HTTP daemon if needed, then bridges STDIO to `http://127.0.0.1:$PORT/mcp`. Parallel agents reuse the same daemon; the daemon keeps running after clients disconnect and is restarted on the next launcher call after a reboot.
+
+Runtime files (PID/lock) live in `~/.google-photos-mcp/` (Windows: `%USERPROFILE%\.google-photos-mcp\`).
+
+```json
+{
+  "mcpServers": {
+    "google-photos": {
+      "command": "node",
+      "args": ["/path/to/google-photos-mcp/dist/launcher.js"],
+      "env": {
+        "GOOGLE_CLIENT_ID": "your_client_id",
+        "GOOGLE_CLIENT_SECRET": "your_client_secret",
+        "GOOGLE_REDIRECT_URI": "http://localhost:3000/auth/callback",
+        "PORT": "3000"
+      }
+    }
+  }
+}
+```
+
+Codex / ChatGPT Desktop (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.google-photos]
+command = "node"
+args = ["D:/path/to/google-photos-mcp/dist/launcher.js"]
+cwd = "D:/path/to/google-photos-mcp"
+startup_timeout_sec = 30
+
+[mcp_servers.google-photos.env]
+GOOGLE_CLIENT_ID = "your_client_id"
+GOOGLE_CLIENT_SECRET = "your_client_secret"
+GOOGLE_REDIRECT_URI = "http://localhost:3000/auth/callback"
+PORT = "3000"
+```
+
+Stop the shared daemon when you want it gone:
+
+```bash
+npm run launcher:stop
+```
+
+### Diagnostics (for users and agents)
+
+When tools are missing or calls fail, do not guess — inspect status:
+
+```bash
+npm run launcher:status
+node dist/launcher.js --status --json
+```
+
+Useful signals:
+
+| Check | Where |
+| --- | --- |
+| Daemon healthy / sessions | `http://127.0.0.1:$PORT/status` or `--status` |
+| PID / lock / last status JSON | `~/.google-photos-mcp/` (`status.json`, `daemon.pid`) |
+| Auth needed | missing `tokens.db`, or `start_auth` / `/auth` |
+| ChatGPT surface | Install the Desktop plugin for Chat/Work/Codex; bare `config.toml` STDIO is Codex-oriented |
+| Client view | Codex: `/mcp`. Chat/Work: install plugin, new thread, `@Google Photos` |
+
+Launcher failures print actionable stderr (rebuild, restart daemon, Codex vs Work). MCP `instructions` also tell agents to run `--status --json`.
+
+### Cursor IDE
+
+**STDIO launcher** (recommended for parallel agents):
+
+- Type: Command
+- Command: `node /path/to/google-photos-mcp/dist/launcher.js`
+
+**HTTP** (after `npm run launcher:ensure` or `npm start`):
+
+- Type: URL
+- URL: `http://localhost:3000/mcp`
+
+### Direct STDIO (no shared daemon)
 
 ```json
 {
@@ -161,18 +283,6 @@ PORT=3001 npm start
 }
 ```
 
-### Cursor IDE
-
-**STDIO** (recommended):
-
-- Type: Command
-- Command: `node /path/to/google-photos-mcp/dist/index.js --stdio`
-
-**HTTP**:
-
-- Type: URL
-- URL: `http://localhost:3000/mcp`
-
 ### Smithery
 
 ```bash
@@ -186,8 +296,9 @@ npx -y @smithery/cli install google-photos-mcp --client cursor
 ### MCP Inspector
 
 ```bash
-npx @modelcontextprotocol/inspector node dist/index.js        # HTTP
-npx @modelcontextprotocol/inspector node dist/index.js --stdio # STDIO
+npx @modelcontextprotocol/inspector node dist/index.js           # HTTP
+npx @modelcontextprotocol/inspector node dist/launcher.js        # Singleton launcher
+npx @modelcontextprotocol/inspector node dist/index.js --stdio   # Direct STDIO
 ```
 
 ## Available tools (21)
@@ -270,22 +381,27 @@ Location data is approximate, extracted from photo descriptions using OpenStreet
 
 ## Deployment / release
 
-This project is a Model Context Protocol (MCP) server intended to be run locally alongside AI clients like Claude Desktop or Cursor. There is no remote deployment or release process required beyond keeping your local checkout or NPM installation up to date.
+This project is a local MCP server for AI clients (Claude Desktop, Cursor, ChatGPT Desktop). Keep your checkout built (`npm run build`). For ChatGPT Desktop Chat/Work on a new machine: `npm run plugin:install-local`, then install from the local marketplace (or `npm run plugin:pack`).
 
 ## Troubleshooting
 
 - **Node Version**: Ensure you are using Node.js 22.22+ as older versions are not supported.
 - **Authentication**: If you encounter `GOOGLE_CLIENT_ID is not set` errors or authentication fails, verify your `.env` file is present in the root directory and contains your correct Google Cloud credentials. Remember to run `npm start` (HTTP mode) to authenticate before switching to STDIO mode.
+- **Missing tools in Chat/Work**: Run `npm run plugin:install-local`, restart ChatGPT Desktop, install/reinstall **Google Photos** from **Google Photos MCP (local)**, open a **new** thread. Bare `mcp_servers` in `config.toml` alone is not enough for Chat/Work; projectless Work also needs the user `~/.codex` enablement that `plugin:install-local` writes.
 - **Quota Issues**: Google Photos API limits apply. Ensure you aren't hitting the 10,000 requests/day quota limit. The server tracks this via `quotaManager`.
 - **CORS Errors**: The server intentionally disables CORS to prevent drive-by attacks. Do not attempt to call the server directly from browser AJAX requests.
+- **Diagnostics**: `npm run launcher:status` or `node dist/launcher.js --status --json`.
 
 ## Development
 
 ### Project structure
 
 ```text
+plugins/google-photos/    # ChatGPT Desktop plugin (Chat/Work/Codex)
+.agents/plugins/          # Repo marketplace for local plugin install
 src/
 ├── index.ts              # HTTP entry point
+├── launcher.ts           # Singleton launcher entry
 ├── dxt-server.ts         # STDIO/DXT entry point
 ├── mcp/core.ts           # All tool handlers (21 tools)
 ├── api/

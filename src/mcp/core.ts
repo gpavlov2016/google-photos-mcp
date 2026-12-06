@@ -117,6 +117,12 @@ export class GooglePhotosMCPCore {
         resources: {},
         prompts: {},
       },
+      instructions: [
+        "Google Photos MCP local server.",
+        "ChatGPT Desktop Chat/Work: use the google-photos Desktop plugin. Codex: plugin or config.toml STDIO; check /mcp.",
+        "If tools fail or are missing, run: node dist/launcher.js --status --json",
+        "Authenticate with start_auth (or /auth) before library/picker tools will succeed.",
+      ].join(" "),
     });
 
     this.registerHandlers();

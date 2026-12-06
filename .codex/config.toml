@@ -1,0 +1,6 @@
+# Repo-scoped Codex settings for this checkout.
+# Enables the local marketplace plugin for ChatGPT Desktop / Codex when this
+# project is trusted.
+
+[plugins."google-photos@google-photos-mcp-local"]
+enabled = true

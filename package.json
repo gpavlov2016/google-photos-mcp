@@ -4,11 +4,22 @@
   "description": "MCP server for Google Photos integration with Claude",
   "type": "module",
   "main": "dist/index.js",
+  "bin": {
+    "google-photos-mcp": "./dist/launcher.js"
+  },
   "scripts": {
     "build": "tsc",
+    "postbuild": "node scripts/prepare-local-plugin.mjs",
     "start": "node dist/index.js",
     "dev": "node --loader ts-node/esm src/index.ts",
     "stdio": "node dist/index.js --stdio",
+    "launcher": "node dist/launcher.js",
+    "launcher:ensure": "node dist/launcher.js --ensure-only",
+    "launcher:status": "node dist/launcher.js --status",
+    "launcher:stop": "node dist/launcher.js --stop",
+    "plugin:pack": "node scripts/pack-plugin.mjs",
+    "plugin:prepare-local": "node scripts/prepare-local-plugin.mjs",
+    "plugin:install-local": "node scripts/install-local-plugin.mjs",
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.ts\"",
     "test": "NODE_OPTIONS='--no-warnings=DeprecationWarning' vitest run",

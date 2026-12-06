@@ -23,6 +23,8 @@ dotenv.config({ quiet: true });
 class GooglePhotosHTTPServer extends GooglePhotosMCPCore {
   private app: Express;
   private transports = new Map<string, StreamableHTTPServerTransport>();
+  /** One MCP Server instance per HTTP session (SDK allows a single transport per Server). */
+  private sessionCores = new Map<string, GooglePhotosMCPCore>();
   private authCleanup?: () => void;
 
   constructor() {
@@ -115,7 +117,9 @@ class GooglePhotosHTTPServer extends GooglePhotosMCPCore {
                 <li><strong>Claude Desktop:</strong> Configure as a custom MCP server</li>
                 <li><strong>Cursor IDE:</strong> Add as an MCP server in the MCP panel</li>
               </ul>
-              <p>The MCP endpoint is available at: <code>http://localhost:3000/mcp</code></p>
+              <p>The MCP endpoint is available at: <code>http://localhost:${process.env.PORT || "3000"}/mcp</code></p>
+              <p>Daemon status JSON: <a href="/status"><code>/status</code></a></p>
+              <p><strong>ChatGPT Desktop:</strong> use a <em>Codex</em> chat (not Work/Chat). Diagnose with <code>node dist/launcher.js --status</code>.</p>
             </div>
           </body>
         </html>
@@ -135,15 +139,21 @@ class GooglePhotosHTTPServer extends GooglePhotosMCPCore {
         if (transport) {
           // Reuse existing session
         } else if (!sessionId && isInitializeRequest(req.body)) {
-          // New session initialization
+          // New session: dedicate a Server instance so parallel clients can connect.
+          const sessionCore = new GooglePhotosMCPCore({
+            name: "google-photos-mcp",
+            version: "0.1.0",
+          });
           const newTransport = new StreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (id) => {
               this.transports.set(id, newTransport);
+              this.sessionCores.set(id, sessionCore);
               logger.info(`MCP session initialized: ${id}`);
             },
             onsessionclosed: (id) => {
               this.transports.delete(id);
+              this.sessionCores.delete(id);
               logger.info(`MCP session closed: ${id}`);
             },
           });
@@ -151,10 +161,11 @@ class GooglePhotosHTTPServer extends GooglePhotosMCPCore {
           newTransport.onclose = () => {
             if (newTransport.sessionId) {
               this.transports.delete(newTransport.sessionId);
+              this.sessionCores.delete(newTransport.sessionId);
             }
           };
 
-          await this.server.connect(newTransport);
+          await sessionCore.getServer().connect(newTransport);
           transport = newTransport;
         } else {
           return res.status(400).json({
@@ -171,11 +182,24 @@ class GooglePhotosHTTPServer extends GooglePhotosMCPCore {
           await transport.handleRequest(req, res, req.body);
         }
       } catch (error) {
-        logger.error(
-          `Error handling MCP request: ${error instanceof Error ? error.message : String(error)}`,
-        );
+        const message =
+          error instanceof Error ? error.message : String(error);
+        logger.error(`Error handling MCP request: ${message}`);
         if (!res.headersSent) {
-          res.status(500).send("Internal server error");
+          res.status(500).json({
+            jsonrpc: "2.0",
+            error: {
+              code: -32603,
+              message,
+              data: {
+                hint:
+                  "Diagnose with: node dist/launcher.js --status --json. " +
+                  "If this mentions 'Already connected to a transport', rebuild and restart the daemon " +
+                  "(npm run build && node dist/launcher.js --stop && node dist/launcher.js --ensure-only).",
+              },
+            },
+            id: null,
+          });
         }
       }
     });
@@ -202,6 +226,28 @@ class GooglePhotosHTTPServer extends GooglePhotosMCPCore {
       } else {
         res.status(400).send("Invalid or missing session ID");
       }
+    });
+
+    // Operator/agent-facing status for the shared daemon
+    this.app.get("/status", (req, res) => {
+      res.json({
+        ok: true,
+        service: "google-photos-mcp",
+        version: "0.1.0",
+        transport: "streamable-http",
+        mcpPath: "/mcp",
+        activeSessions: this.transports.size,
+        pid: process.pid,
+        port: Number.parseInt(process.env.PORT || "3000", 10),
+        uptimeSec: Math.round(process.uptime()),
+        checkedAt: new Date().toISOString(),
+        hints: [
+          "ChatGPT Chat/Work: install the google-photos Desktop plugin (plugins/google-photos).",
+          "Codex: plugin or config.toml STDIO; verify with /mcp.",
+          "Client diagnose: node dist/launcher.js --status --json",
+          "Auth: /auth or start_auth tool",
+        ],
+      });
     });
 
     // Health check endpoints
@@ -257,12 +303,31 @@ class GooglePhotosHTTPServer extends GooglePhotosMCPCore {
 }
 
 /**
+ * Applies an explicit `--port=N` CLI override after dotenv loads.
+ * The singleton launcher uses this so a requested PORT cannot be clobbered by `.env`.
+ */
+function applyPortCliOverride(argv: string[] = process.argv): number | undefined {
+  const portArg = argv.find((arg) => arg.startsWith("--port="));
+  if (!portArg) {
+    return undefined;
+  }
+  const raw = portArg.slice("--port=".length);
+  const port = Number.parseInt(raw, 10);
+  if (!Number.isFinite(port) || port <= 0 || port > 65535) {
+    throw new Error(`Invalid --port value: ${raw}`);
+  }
+  process.env.PORT = String(port);
+  return port;
+}
+
+/**
  * Main entry point for the application.
  * Determines the mode (STDIO or HTTP) and starts the appropriate server.
  *
  * @returns A promise indicating completion of setup
  */
 async function main() {
+  const portOverride = applyPortCliOverride();
   const useStdio = process.argv.includes("--stdio");
 
   if (useStdio) {
@@ -313,7 +378,8 @@ async function main() {
       process.exit(0);
     });
 
-    const port = parseInt(process.env.PORT || "3000", 10);
+    const port =
+      portOverride ?? Number.parseInt(process.env.PORT || "3000", 10);
     await httpServer.start(port);
   }
 }

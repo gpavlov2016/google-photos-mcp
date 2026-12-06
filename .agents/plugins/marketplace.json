@@ -1,0 +1,23 @@
+{
+  "name": "google-photos-mcp-local",
+  "interface": {
+    "displayName": "Google Photos MCP (local)"
+  },
+  "plugins": [
+    {
+      "name": "google-photos",
+      "source": {
+        "source": "local",
+        "path": "./plugins/google-photos"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity",
+      "interface": {
+        "displayName": "Google Photos"
+      }
+    }
+  ]
+}

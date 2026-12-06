@@ -1,0 +1,24 @@
+{
+  "name": "google-photos",
+  "version": "0.1.0",
+  "description": "Local Google Photos MCP for ChatGPT Desktop Chat, Work, and Codex via a singleton launcher.",
+  "author": {
+    "name": "savethepolarbears",
+    "url": "https://github.com/savethepolarbears/google-photos-mcp"
+  },
+  "license": "MIT",
+  "keywords": ["google-photos", "photos", "picker", "mcp", "desktop"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "Google Photos",
+    "shortDescription": "Local Google Photos tools for Chat, Work, and Codex",
+    "longDescription": "Browse, search, organize, upload, and pick media from Google Photos through a local MCP daemon. Desktop only. Authenticate once, then use across ChatGPT Desktop surfaces. Diagnose with node dist/launcher.js --status.",
+    "developerName": "savethepolarbears",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://github.com/savethepolarbears/google-photos-mcp",
+    "defaultPrompt": "Check Google Photos auth status, then list my albums."
+  }
+}

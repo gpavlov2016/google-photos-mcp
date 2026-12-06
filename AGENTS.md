@@ -16,18 +16,23 @@ This is a **PUBLIC** open-source repository.
 These are the canonical commands derived from the repository configuration. All verification checks must pass before pushing any commits.
 
 ```bash
-npm install           # Install dependencies
-npm run dev           # Dev mode with live reload (ts-node)
-npm run build         # Compile TypeScript to dist/
-npm start             # Run compiled HTTP server
-npm run stdio         # Run compiled STDIO server
-npx tsc --noEmit      # Type-check without emitting (MUST PASS)
-npm run lint          # ESLint check (MUST PASS)
-npm run lint:md       # Markdown lint check (MUST PASS)
-npm test              # Run all tests via Vitest (MUST PASS)
-npm run test:watch    # Interactive TDD mode
-npm run test:coverage # Coverage report
-npm run test:security # Security tests only
+npm install              # Install dependencies
+npm run dev              # Dev mode with live reload (ts-node)
+npm run build            # Compile TypeScript to dist/
+npm start                # Run compiled HTTP server
+npm run stdio            # Run compiled STDIO server
+npm run launcher         # Singleton launcher (daemon + STDIO bridge)
+npm run launcher:status  # Daemon/auth diagnostics (human)
+npm run plugin:pack           # Build ChatGPT Desktop plugin ZIP
+npm run plugin:prepare-local  # Write checkout-root.local (+ refresh install cache)
+npm run plugin:install-local  # First-time Desktop: prepare-local + ~/.codex enablement
+npx tsc --noEmit         # Type-check without emitting (MUST PASS)
+npm run lint             # ESLint check (MUST PASS)
+npm run lint:md          # Markdown lint check (MUST PASS)
+npm test                 # Run all tests via Vitest (MUST PASS)
+npm run test:watch       # Interactive TDD mode
+npm run test:coverage    # Coverage report
+npm run test:security    # Security tests only
 ```
 
 ---
@@ -38,9 +43,10 @@ npm run test:security # Security tests only
 
 ### Architecture Rules
 
-1. **Transport Layers**: The server supports both STDIO (for Claude Desktop) and Streamable HTTP (for Cursor and other clients).
-2. **Entry Points**: `src/index.ts` (HTTP) and `src/dxt-server.ts` (STDIO/DXT).
+1. **Transport Layers**: STDIO (Claude Desktop / launcher), Streamable HTTP (Cursor / shared daemon), and a ChatGPT Desktop plugin under `plugins/google-photos` (Chat + Work + Codex).
+2. **Entry Points**: `src/index.ts` (HTTP), `src/dxt-server.ts` (STDIO/DXT), `src/launcher.ts` (singleton bridge), `plugins/google-photos/scripts/start-mcp.mjs` (plugin entry).
    - **Crucial Rule**: Entry points call `super.registerHandlers()` and **must not override** `ListResourcesRequestSchema` or `ListPromptsRequestSchema`.
+   - **ChatGPT surfaces**: Bare `config.toml` MCP is Codex-oriented. Chat/Work need the Desktop plugin (see `plugins/google-photos/README.md`).
 3. **Tool Handlers**: All tool logic is centralized in `src/mcp/core.ts`. Tool arguments are strictly validated using Zod schemas (`src/schemas/toolSchemas.ts`).
 4. **API Integration**:
    - Low-level Google Photos API calls are in `src/api/repositories/`.
@@ -122,6 +128,8 @@ npm run test:security # Security tests only
 
 ## 💡 Environment Gotchas & Notes
 
-- **Auth Dependency**: Authentication must be completed in HTTP mode first (`npm start`). Switch to STDIO mode (`npm run stdio`) only after tokens are acquired.
+- **Auth Dependency**: Authentication must be completed in HTTP mode first (`npm start`) or via `start_auth`. Then use the launcher/plugin.
+- **ChatGPT plugin**: On a new machine use `npm run plugin:install-local` (prepare-local + user `~/.codex/config.toml` marketplace/plugin/MCP enablement). Then Desktop Plugins → install **Google Photos**, restart, new thread. Pack with `npm run plugin:pack` (do not commit `plugins/google-photos/server/` or `checkout-root.local`).
 - **Quota Management**: The project tracks Google Photos API quotas. Respect the `quotaManager` limits.
 - **Tokens**: Stored in a local SQLite file (`tokens.db` via `@keyv/sqlite`) under user-scoped filesystem permissions. Never logged or committed to git.
+- **Diagnostics**: Prefer `npm run launcher:status` / `--status --json` over guessing when tools are missing.

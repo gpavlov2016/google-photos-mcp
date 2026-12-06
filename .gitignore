@@ -6,8 +6,13 @@ yarn-error.log
 
 # Build directories
 dist/
+dist-plugin/
 build/
 *.tsbuildinfo
+
+# Generated plugin pack payload (created by npm run plugin:pack)
+plugins/google-photos/server/
+plugins/google-photos/checkout-root.local
 
 # Environment
 .env
@@ -49,7 +54,8 @@ logs/
 coverage/
 
 **/.claude/settings.local.json
-.mcp.json
+# Root-only Cursor/local MCP overrides (keep plugins/**/.mcp.json tracked)
+/.mcp.json
 .agent/
 docs/
 .planning/

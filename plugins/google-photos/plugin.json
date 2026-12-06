@@ -1,0 +1,40 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "google-photos",
+  "version": "0.1.0",
+  "description": "Local Google Photos MCP: search, albums, uploads, and Picker API access via a singleton launcher that works across ChatGPT Desktop Chat, Work, and Codex.",
+  "author": {
+    "name": "savethepolarbears",
+    "url": "https://github.com/savethepolarbears/google-photos-mcp"
+  },
+  "homepage": "https://github.com/savethepolarbears/google-photos-mcp",
+  "repository": "https://github.com/savethepolarbears/google-photos-mcp",
+  "license": "MIT",
+  "keywords": [
+    "google-photos",
+    "photos",
+    "picker",
+    "albums",
+    "mcp",
+    "desktop"
+  ],
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "Google Photos",
+        "shortDescription": "Local Google Photos tools for Chat, Work, and Codex",
+        "longDescription": "Browse, search, organize, upload, and pick media from Google Photos through a local MCP daemon. Runs on your machine (Desktop only). Authenticate once via /auth or start_auth, then use Codex, Work, or Chat on ChatGPT Desktop. Diagnose with node dist/launcher.js --status.",
+        "developerName": "savethepolarbears",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://github.com/savethepolarbears/google-photos-mcp",
+        "defaultPrompt": [
+          "Check Google Photos auth status, then list my albums.",
+          "Help me pick photos from my library with the Picker API.",
+          "Diagnose why Google Photos MCP tools are unavailable."
+        ]
+      }
+    }
+  }
+}

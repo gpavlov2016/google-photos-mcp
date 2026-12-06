@@ -9,6 +9,9 @@ globs:
   - "!.git"
   - "!.jules"
   - "!.planning"
+  # Symlink pointers to AGENTS.md (not real docs; break MD041 on Windows)
+  - "!CLAUDE.md"
+  - "!GEMINI.md"
 
 # Enable auto-fix when running with --fix
 fix: true

@@ -27,9 +27,14 @@ export default tseslint.config(
   {
     ignores: [
       'dist/**',
+      'dist-plugin/**',
       'node_modules/**',
       'coverage/**',
       'docs/**',
+      'scripts/**/*.mjs',
+      'plugins/**/*.mjs',
+      'plugins/google-photos/server/**',
+      'plugins/google-photos/checkout-root.local',
     ],
   }
 );
